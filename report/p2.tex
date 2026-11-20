@@ -1,0 +1,194 @@
+\section{Part 2 -- Differential privacy by Laplace input perturbation}\label{sec:p2}
+
+\subsection{Mechanism and what it guarantees}
+Every client perturbs its images once, $X' = X + \varepsilon$ with $\varepsilon_{ij}\sim\Lap(0,b)$ i.i.d.\ per
+pixel, and trains FedAvg (\cref{sec:p1}, $C=0.1$, $E=5$, $B=20$, 500 rounds) only on $X'$. The perturbed set is
+generated \emph{once} per client from a seeded stream, so the actor that is re-created in a later round sees the
+same $X'$ (verified in D1); the client's validation split is perturbed with an independent stream. Test accuracy
+is measured on the clean held-out set (the deployed model sees real images).
+
+With pixels in $[0,1]$ a single pixel has sensitivity 1, so each perturbed pixel is
+$\varepsilon_\text{px}=1/b$-differentially private. Two images can differ in all 784 pixels (L1 sensitivity 784),
+so the image as a whole is protected only with $\varepsilon_\text{img} = 784/b$: $\varepsilon_\text{img}=7840$ for
+$b=0.1$ and 784 for $b=1$. These are not meaningful guarantees; the formal protection of whole images only becomes
+non-trivial for $b$ in the hundreds, where the images are pure noise. I therefore also measure privacy
+\emph{empirically} with a membership-inference attack (D5).
+
+\subsection{Part 2.1: training on perturbed data}
+\Cref{fig:p2curves} shows FedAvg with $b=0.1$ ($\eta=0.3$, selected as described below). The accuracy on the
+perturbed training data rises to 0.99: the network fits the noisy images almost perfectly. On the same images
+without noise the training accuracy is 0.81, and the clean validation and \textbf{test accuracy are 0.774 and
+\DpTestA{}} (3 seeds, std 0.002), 3.5 points below the noise-free model. The validation accuracy on
+\emph{perturbed} validation images is lower still (0.68); it peaks around round 180 and then slowly declines while the clean validation accuracy keeps
+rising: the model learns the clean signal and memorises the specific noise of its training images,
+which does not transfer to new noise.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{p2_curves.png}
+\caption{Part 2.1: aggregated training and validation accuracy versus communication rounds with $b=0.1$
+(mean $\pm$ std over 3 seeds); dashed: clean test accuracy of the final model.}
+\label{fig:p2curves}
+\end{figure}
+
+\subsection{Part 2.2: accuracy versus noise scale}
+For $b\in\{0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5\}$ I trained 3 seeds with each learning rate in
+$\{0.3, 0.1, 0.03, 0.01, 0.003\}$ (171 runs; 0.003 only for $b\ge0.2$). For every $b$ the learning rate is chosen by the mean final
+\emph{perturbed} validation accuracy, because the clients only hold perturbed data; diverged runs are excluded.
+\Cref{fig:p2vsb} (left) is the requested plot, \cref{tab:dp} has the numbers.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p2_vs_b.png}
+\caption{Left: final training accuracy on the perturbed and on the clean training images, and clean test
+accuracy, versus the noise scale $b$ (symlog axis; 3 seeds). Light dashed: test accuracy if the learning rate had
+been selected on clean validation data. Right: membership-inference AUC for an attacker who holds the clean image or
+the perturbed training record, with the test accuracy for reference.}
+\label{fig:p2vsb}
+\end{figure}
+
+\begin{table}[H]
+\centering\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Part 2 per noise scale: per-pixel $\varepsilon$, selected learning rate, final accuracies (perturbed / clean
+training images, perturbed / clean validation, clean test), test accuracy with the learning rate an oracle would
+choose on clean validation data (its lr in brackets), and the membership-inference AUC (D5). Mean of 3 seeds.}
+\label{tab:dp}
+\inputtable{tab_dp.tex}
+\end{table}
+
+\subsection{Part 2.3: relationship between noise and accuracy, and the choice of $b$}\label{sec:p2-choice}
+\begin{itemize}
+\item \textbf{Test accuracy decreases monotonically with $b$.} It is almost flat up to $b=0.05$ (0.796), loses 3.5
+points at $b=0.1$, falls quickly between 0.2 and 1 (0.67 $\to$ 0.39) and reaches chance level for $b\ge 3$. The
+per-pixel signal-to-noise ratio is $\operatorname{Var}(x)/(2b^2)$: with a pixel variance of 0.025 it is 1.3 at
+$b=0.1$, 0.05 at $b=0.5$ and 0.013 at $b=1$; the accuracy bends down where the SNR falls below 1.
+\item \textbf{Training accuracy on the clean images follows the test accuracy}, because a model trained on
+perturbed data generalises from $X'$ to $X$ and to unseen images in the same way.
+\item \textbf{Training accuracy on the perturbed data is U-shaped.} For small $b$ the noise adds little and the
+model fits it (0.99 at $b=0.1$). For large $b$ every perturbed image is essentially a unique random vector in 784
+dimensions, so 25\,000 of them are easy to memorise even when they carry no label information: at $b=3$ the network
+fits 0.90 of the perturbed training set while being at chance on clean data. The dip in the middle comes from the
+learning-rate selection: for $0.3\le b\le2$ the perturbed validation accuracy prefers $\eta=0.003$, which fits
+less. The gap between perturbed-training and test accuracy is therefore a measure of memorisation, not of
+learning.
+\item \textbf{Model selection on perturbed data is biased.} Perturbed validation accuracy measures performance on
+\emph{noisy} inputs, a different task from the clean test. For $0.2\le b\le0.5$ it selects small learning rates;
+an oracle using clean validation data would choose $\eta=0.3$ and get 5--10 points more test accuracy (0.721 vs
+0.672 at $b=0.2$). This is a real cost of privacy: the clients cannot even see how good their model is.
+\item \textbf{Rare classes disappear first} (\cref{fig:perclass}, D4): the rank correlation between a class's
+training count and its test accuracy rises from 0.76 ($b=0$) to 0.91 ($b=0.3$); the 20 classes with fewer than
+100 training images go from 40\% to 0\% accuracy at $b=0.3$ while the frequent classes keep 62\%. Noise reduces
+the effective sample size, and with less evidence per class the model falls back on the frequent classes.
+\end{itemize}
+
+\paragraph{Choice: $b=0.1$.} It is the largest scale that keeps the model useful: test accuracy \DpTestA{} vs
+0.808 without noise (-3.5 points), all 62 classes still recognised except two, and the membership-inference
+advantage of an attacker who holds the clean image drops from 0.538 to 0.518 AUC (about half of the leakage
+removed). Going to $b=0.2$ costs another 10 points and silences 10 classes; $b\ge0.5$ halves the accuracy. I want
+to be explicit about what $b=0.1$ does \emph{not} give: the characters are still perfectly readable
+(\cref{fig:images}), the formal per-image $\varepsilon$ is 7840, and the model memorises the perturbed records
+themselves (AUC 0.66 for an attacker who holds them). Input perturbation protects against an attacker who only sees
+the trained model and wants to know whether a clean image was used, and only weakly. Real privacy for the images
+needs $b\gtrsim1$, where the model is useless; a mechanism that adds noise to clipped client updates (DP-FedAvg)
+would give far better utility at the same $\varepsilon$ (\cref{sec:future}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{p2_images.png}
+\caption{The same training images of client 0 after perturbation with different $b$.}
+\label{fig:images}
+\end{figure}
+
+\subsection{Edge cases}\label{sec:p2-edge}
+\begin{longtable}{L{3.3cm}L{6.1cm}L{5.4cm}}
+\toprule
+edge case & handling & check \\
+\midrule
+\endhead
+$b=0$ & no random draw at all, data returned unchanged & D2: bit-identical to the Part 1 run \\
+Divergence for large $b$ & the perturbation adds $E\|\varepsilon\|^2 = 1568\,b^2$ to $\|x\|^2\approx21$ (16 at $b=0.1$, 3\,500 at $b=1.5$, 14\,000 at $b=3$);
+the stable SGD step scales like $1/\|x\|^2$, so $\eta=0.3$ diverges for $b\ge1.5$ and $\eta=0.1$ for $b\ge3$. Diverged
+runs are detected (non-finite weights), stopped, recorded and excluded from selection; the learning rate is
+selected per $b$ & 16 of 171 runs diverged, exactly the predicted (large $b$, large $\eta$) corner \\
+Learning rate at the edge of the grid & the first grid ended at 0.01 and was chosen for most $b\ge0.2$; extended to
+0.003 & 0.003 is now chosen for $0.3\le b\le2$; going lower would only help the (already biased) noisy criterion \\
+Pixels outside $[0,1]$ & not clipped (the assignment's mechanism); clipping is post-processing and would not change
+$\varepsilon$, but it biases the data (D3) & ablation: clipping costs up to 23 points (\cref{tab:ablation}) \\
+Fresh noise in every epoch / round & not done: each new noisy copy of the same image is another release; their
+average converges to the clean image and $\varepsilon$ composes linearly with the number of copies & ablation
+(\cref{tab:ablation}) \\
+Actor re-created every round & noise stream seeded by (seed, client), so the perturbed set is identical in every
+round & D1 \\
+Model selection & on perturbed validation data only; clean data used only for reporting & oracle comparison in \cref{tab:dp} \\
+Noise and SGD randomness entangled & separate seeded streams; the noise for different $b$ is $b$ times the same
+standard Laplace draw (common random numbers), so differences between $b$ are not sampling noise & D1 (identical
+KS statistics for every $b$) \\
+\bottomrule
+\end{longtable}
+
+\subsection{Validation tests}
+Commands: \texttt{python tests/check\_dp.py [d1 d2 d3]}, \texttt{python experiments/part2\_analysis.py dp dp\_fresh dp\_clip}.
+
+\begin{longtable}{L{0.7cm}L{4.4cm}L{4.1cm}L{4.4cm}l}
+\caption{Validation tests for the Laplace perturbation (Part 2).}\label{tab:tests-dp}\\
+\toprule
+id & experiment & prediction & measured & \\
+\midrule
+\endfirsthead
+\toprule
+id & experiment & prediction & measured & \\
+\midrule
+\endhead
+D1 & the noise actually added to 20 clients' data ($4.2\cdot10^6$ pixels), $b\in\{0.05,0.3,1,3\}$ &
+mean 0, variance $2b^2$, $E|\varepsilon|=b$, Laplace CDF, no correlation between neighbouring pixels, same noise
+when the client is re-created & variance/$2b^2$ = 0.9997, $E|\varepsilon|/b$ = 0.9997; KS $p$-values of 20 chunks
+uniform ($p=0.76$, 1/20 below 0.05); neighbour correlation $3\cdot10^{-5}$; identical after re-creation & \pass \\
+D2 & $b=0$ vs clean; $b=10^{-7}\dots0.1$ after one full-batch round & $b=0$ identical; pre-activations move by
+$O(b)$ so the number of ReLU on/off flips $\propto b$; each flip changes a gradient by $O(1)$ with random sign, so
+the weight change $\propto\sqrt{\#\text{flips}}\propto b^{1/2}$, and exactly 0 flips below the smallest
+$|$pre-activation$|$ & $b=0$ bit-identical; 0 flips for $b\le10^{-6}$, then slope 0.99; weight deviation slope
+0.499 (\cref{fig:flips}) & \pass \\
+D3 & clipping to $[0,1]$: background pixels & $E[\operatorname{clip}(\varepsilon)] = \tfrac b2(1-e^{-1/b})$ &
+0.0500 / 0.2160 / 0.3157 vs predicted 0.0500 / 0.2162 / 0.3161 ($b=0.1,0.5,1$); ink--background contrast 0.82
+$\to$ 0.47 at $b=0.5$ & \pass \\
+D4 & per-class test accuracy vs training count (\cref{fig:perclass}) & less evidence per class $\Rightarrow$ rare
+classes lost first & Spearman 0.76 $\to$ 0.91; rare classes 0.40 $\to$ 0 at $b=0.3$ & \pass \\
+D5 & loss-threshold membership inference: members = clients' training images, non-members = their validation images
+(same writers) & AUC $>0.5$ without noise (train/val gap), $\to0.5$ for the clean image as $b$ grows; the
+perturbed record itself stays identifiable & clean query 0.538 $\to$ 0.518 ($b=0.1$) $\to$ 0.500 ($b\ge0.3$);
+perturbed query rises to 0.98 & \pass \\
+D6 & limits $b\to\infty$ & clean accuracy $\to$ chance, perturbed-training accuracy high (memorisation) & test
+0.03--0.06 at $b=3,5$ (majority rate 0.061); perturbed training accuracy 0.89 & \pass \\
+D7 & ablations: fresh noise every epoch, clipping (\cref{tab:ablation}) & fresh noise acts as data augmentation
+(better accuracy, no memorisation of a fixed record); clipping hurts (D3) & fresh: +4 to +14 points, MIA on
+records 0.50; clip: $-1$ to $-23$ points & \pass \\
+\bottomrule
+\end{longtable}
+
+\begin{table}[H]
+\centering\small
+\caption{D7 ablations (same selection procedure, 3 seeds each). ``MIA pert.'' = AUC of the attacker holding the
+perturbed training record.}
+\label{tab:ablation}
+\inputtable{tab_ablation.tex}
+\end{table}
+
+\paragraph{Fresh noise is better for accuracy and worse for privacy.} Re-drawing the noise every epoch turns the
+perturbation into data augmentation: the model never sees the same noisy image twice, cannot memorise it (MIA AUC
+0.50 on the records) and generalises better (0.680 vs 0.536 test accuracy at $b=0.5$). But if the perturbed images
+are what leaves the client's control, every epoch is a new release: a client is selected in about 50 of the 500 rounds and with $E=5$
+uses each image 250 times, the per-pixel budget composes to $250/b$, and the mean of the 250 copies has noise
+standard deviation $\sqrt2 b/\sqrt{250}=0.09b$, i.e.\ the image is effectively released with $b/11$. The comparison
+is not a free lunch; it shows that the privacy of input perturbation is decided by how many noisy copies exist.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.62\textwidth}\includegraphics[width=\textwidth]{p2_per_class.png}
+\caption{Per-class test accuracy versus $b$ (D4).}\label{fig:perclass}\end{subfigure}\hfill
+\begin{subfigure}{0.36\textwidth}\includegraphics[width=\textwidth]{p2_relu_flips.png}
+\caption{D2: ReLU flips and weight deviation versus $b$.}\label{fig:flips}\end{subfigure}
+\caption{Non-standard plots for Part 2. (a) Test accuracy of every class (rows, sorted by noise-free accuracy,
+training count in brackets) for every noise scale: rare classes vanish first. (b) Sensitivity of one FedAvg round
+to tiny noise: exactly zero ReLU flips up to $b=10^{-6}$, then flips $\propto b$ and weight deviation $\propto\sqrt b$.}
+\end{figure}

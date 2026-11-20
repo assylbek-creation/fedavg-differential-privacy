@@ -1,0 +1,81 @@
+{
+ "config": {
+  "rounds": 500,
+  "C": 0.1,
+  "m": 0,
+  "local": {
+   "E": 5,
+   "B": 20,
+   "lr": 0.3,
+   "seed": 1,
+   "noise_b": 5.0,
+   "noise_mode": "fixed",
+   "clip": false
+  },
+  "weighting": "n",
+  "eval_every": 5,
+  "eval_noisy": true
+ },
+ "m": 10,
+ "K": 100,
+ "history": {
+  "round": [
+   1
+  ],
+  "selected": [
+   [
+    15,
+    57,
+    80,
+    30,
+    33,
+    48,
+    88,
+    49,
+    47,
+    58
+   ]
+  ],
+  "time": [
+   4.813551664352417
+  ],
+  "mean_update_norm": [
+   1.1433482256547578e+18
+  ],
+  "mean_loss_before": [
+   5.438542449834611
+  ],
+  "mean_loss_after": [
+   Infinity
+  ],
+  "train_loss": [
+   4.132715415392834
+  ],
+  "train_acc": [
+   0.011152562340467308
+  ],
+  "val_loss": [
+   4.134461438880776
+  ],
+  "val_acc": [
+   0.008490566037735849
+  ],
+  "train_noisy_loss": [
+   5.4814846539904645
+  ],
+  "train_noisy_acc": [
+   0.012095032397408207
+  ],
+  "val_noisy_loss": [
+   5.484041715418018
+  ],
+  "val_noisy_acc": [
+   0.012421383647798743
+  ],
+  "eval_round": [
+   0
+  ],
+  "diverged_at_round": 2
+ },
+ "executor": "sequential"
+}

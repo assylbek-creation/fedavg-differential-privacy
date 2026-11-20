@@ -1,0 +1,14 @@
+env/
+data/
+*.zip
+__pycache__/
+.DS_Store
+results/**/*.pt
+/tmp/
+logs/
+PLAN.md
+mlds_assignment3.pdf
+# model weights: keep only the chosen Part 1 config (3 seeds) and the Ray run
+results/**/params.npy
+!results/grid/C0.1_E5/*/params.npy
+!results/ray/m4_s0/params.npy

@@ -1,0 +1,40 @@
+\subsection{Edge cases}\label{sec:p1-edge}
+
+\begin{longtable}{L{3.3cm}L{6.1cm}L{5.4cm}}
+\toprule
+edge case & handling & how it is checked \\
+\midrule
+\endhead
+Small clients: an 80/20 split could leave a client without validation or training data &
+$n_\text{val}=\operatorname{round}(0.2n)$ clipped to $[1,n-1]$; a single-sample client keeps it for training &
+smallest client: 94 train / 24 val; total split 25\,465 / 6\,360 = 19.98\% val (T7) \\
+Unequal client sizes (118 to 393) & server weights by $n_k$ (not uniformly), sums in float64 &
+T1: uniform weighting differs from centralised GD 5600$\times$ more than $n_k$ weighting \\
+$C\cdot K$ not an integer or $<1$ ($C=0.001$), $C>1$ & $m=\max(1,\min(K,\operatorname{round}(CK)))$ &
+T5: $m=1$ for $C\le 0.006$, $m=100$ for $C=2$ \\
+The same client twice in one round & sampling without replacement &
+T5: 3000 rounds, always 10 distinct clients; selection counts uniform ($\chi^2$ $p=0.69$) \\
+Batch larger than the local dataset / last smaller batch & $B\ge n_k$ $\Rightarrow$ full batch; last batch kept
+(no sample dropped, the number of steps is $\lceil n_k/B\rceil$) & T3 uses $n=225$, $B=16$ (last batch of
+size 1) and is bit-identical to an independent loop \\
+Clients sharing state through the model & each client copies $w_t$ into its own model; \texttt{set\_flat} copies
+explicitly & T1 regression check: the server vector is unchanged after a local update (this was a real bug,
+see below) \\
+Non-IID labels / missing classes on a client & nothing special in FedAvg; quantified &
+T2, T9, T10: IID redeal vs writer split \\
+Divergence (NaN/inf weights) & a client raises on non-finite weights; the run is stopped and recorded as
+diverged instead of averaging NaNs into the global model & happens in Part 2 for large $b$ and $\eta$
+(\cref{sec:p2-edge}) \\
+Test leakage & the test file is not passed to training at all; 18 test images are byte-identical to training images
+(same label) & test accuracy without them changes by $\le0.07$ points (T7) \\
+Reproducibility & every random stream is seeded per (seed, round, client) & T4: same seed $\Rightarrow$ bit-identical \\
+\bottomrule
+\end{longtable}
+
+\paragraph{The bug found by T1.} The first version used \texttt{torch.nn.utils.vector\_to\_parameters} to load
+$w_t$ into a client's model. That function makes the parameters \emph{views} of the given tensor, and
+\texttt{torch.as\_tensor} on the server's NumPy array shares its memory, so the in-place SGD steps of client 1
+overwrote $w_t$ and client 2 started from client 1's result. The algorithm silently became
+\emph{sequential} SGD over the 10 selected clients. The training curves looked \emph{better} than correct FedAvg
+(77\% after 50 rounds, because each round did 10 times more sequential steps), so only the exact comparison with
+centralised gradient descent exposed it. All results in this report were produced after the fix.

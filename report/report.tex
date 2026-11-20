@@ -1,0 +1,229 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------- packages
+\usepackage[a4paper,margin=2.3cm,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage[hidelinks=false,colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!70!black,citecolor=blue!60!black]{hyperref}
+\usepackage[nameinlink,capitalise]{cleveref}
+
+\graphicspath{{figures/}}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=3pt}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\setlength{\emergencystretch}{3em}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\lstset{basicstyle=\footnotesize\ttfamily,breaklines=true,columns=fullflexible,
+        frame=single,rulecolor=\color{gray!50},backgroundcolor=\color{gray!6},
+        xleftmargin=4pt,xrightmargin=4pt,aboveskip=4pt,belowskip=4pt,keepspaces=true}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small MLDS 490 -- Assignment 3}
+\rhead{\small Asylbek Oteubayev}
+\cfoot{\thepage}
+
+\newcommand{\repo}{\href{https://github.com/assylbek-creation/advanced_alg_hw3}{\texttt{https://github.com/assylbek-creation/advanced\_alg\_hw3}}}
+\newcommand{\pass}{\textcolor{green!45!black}{\textbf{pass}}}
+\newcommand{\fail}{\textcolor{red!70!black}{\textbf{fail}}}
+\newcommand{\partl}{\textcolor{orange!80!black}{\textbf{partly}}}
+\newcommand{\Lap}{\operatorname{Lap}}
+
+\makeatletter\newcommand{\inputtable}[1]{\@@input #1 }\makeatother
+\input{numbers.tex}
+
+\begin{document}
+
+% ================================================================ title
+\begin{titlepage}
+\centering
+\vspace*{0.1cm}
+{\LARGE\bfseries Assignment 3\par}
+\vspace{0.3cm}
+{\Large Federated Learning and Differential Privacy on Federated EMNIST\par}
+\vspace{0.5cm}
+{\large MLDS 490 -- Advanced Algorithms for AI \quad\textperiodcentered\quad November 2026\par}
+\vspace{0.8cm}
+\begin{tabular}{ll}
+\toprule
+Student & Asylbek Oteubayev \\
+GitHub username & \texttt{assylbek-creation} \\
+Repository name & \texttt{advanced\_alg\_hw3} \\
+Repository link & \repo \\
+Report & \texttt{report/report.pdf} (sources \texttt{report/report.tex}) \\
+\bottomrule
+\end{tabular}
+\vspace{0.8cm}
+
+\begin{minipage}{0.9\textwidth}
+\small
+\textbf{Summary.}
+FedAvg is implemented from scratch (PyTorch tensors + NumPy; no federated-learning package) for the
+784--128--62 ReLU network on the 100-client FEMNIST subset. With $C=10\%$, $E=5$, $B=20$, $\eta=0.3$ and 500
+rounds the global model reaches \textbf{\PoneTest{}} test accuracy (3 seeds), the same as the same network trained
+centrally on the pooled data (\CenTest{}). The Ray Core version (one Actor per selected client and round, 1 CPU each,
+4 clients per round) reaches \textbf{\RayTest{}} and is \emph{bit-identical} to the sequential reference. With Laplace
+input perturbation the clean test accuracy falls monotonically with the noise scale $b$ (\DpTestA{} at
+$b=0.1$, \DpTestB{} at $b=0.5$, chance level for $b\ge 3$) while the accuracy on the \emph{perturbed} training data
+goes back up for large $b$ because the network memorises the noisy records.
+
+Most of the work is in the validation: 21 experiments with quantitative pass criteria (\cref{tab:tests-p1,tab:tests-ray,tab:tests-dp}).
+Three of them found real bugs that the training curves did not reveal: (i) the clients silently overwrote the
+server's weights (shared memory between a NumPy array and the model), (ii) the Ray executor deadlocked whenever
+fewer CPUs than selected clients were available, and (iii) the Ray executor retried \emph{application} errors as
+if they were node failures.
+\end{minipage}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ================================================================ how to run
+\section{How to run the code}\label{sec:run}
+
+Everything runs on CPUs. Sweeps were run on Quest (Slurm arrays, 1 CPU per run); the same command lines run locally
+through \texttt{scripts/run\_jobs.sh}. The README contains the full table of tests and commands.
+
+\begin{lstlisting}
+python3.12 -m venv env && source env/bin/activate && pip install -r requirements.txt
+# data: unzip Assignment3-data.zip into data/  ->  data/Assignment3-data/{train_data,test_data}.npy
+
+# Part 1.1  FedAvg (one run, the C x E grid, test evaluation, centralised baseline)
+python experiments/train.py --C 0.1 --E 5 --B 20 --lr 0.3 --rounds 500 --seed 0 --out results/grid/C0.1_E5/s0
+sh scripts/run_jobs.sh scripts/grid_jobs.txt 12
+python experiments/evaluate.py results/grid/C0.1_E5/s*
+python experiments/centralized.py
+# Part 1.2  Ray (4 actors per round, 1 CPU each)
+python experiments/train.py --ray --m 4 --rounds 500 --E 5 --B 20 --lr 0.3 --out results/ray/m4_s0
+# Part 2   Laplace perturbation: b x lr x seeds, ablations, analysis
+sbatch --array=1-153 slurm/array.sh scripts/part2_jobs.txt
+sbatch --array=1-117 slurm/array.sh scripts/part2b_jobs.txt
+python experiments/part2_analysis.py dp dp_fresh dp_clip
+# validation experiments and figures
+python tests/check_fedavg.py; python tests/check_ray.py; python tests/check_dp.py
+python experiments/drift_viz.py; python experiments/plots.py
+\end{lstlisting}
+
+Each test writes \texttt{results/tests/<id>.json} with the measured quantities and a \texttt{PASS} flag computed
+from the pass criterion stated in the tables below.
+
+% ================================================================ implementation
+\section{Data and implementation}\label{sec:impl}
+
+\subsection{Data (Part 1.1, question 1)}\label{sec:data}
+The training file holds 100 clients with 31\,825 images (118 to 393 per client, median 331); the test file holds
+3\,621 aggregated images. Pixels are in $[0,1]$ with a white background ($=1$). Preprocessing: flatten to 784 values
+and invert ($x\mapsto 1-x$, background $=0$). Inversion is a bijection and the Laplace noise of Part 2 is
+symmetric, so it does not change the privacy mechanism.
+
+\Cref{fig:data} shows the distribution. Overall, digits are 29.9\%, upper-case letters 39.2\% and lower-case
+letters 30.9\% of the samples; the most frequent class is `O' with 5.8\% (the majority-class rate in the
+validation split is 6.1\%, the reference for ``chance'' below). The five clients in the middle panel are the
+smallest (client 25, 118 images), the largest (67, 393), a median-sized client (50, 331), the client with the
+fewest distinct classes (36, 37 classes) and the one with the most (63, 61 classes). Every client sees only part
+of the alphabet and each class only a few times (a client has on average 5 images per class), and the clients
+differ in their digit/letter mix (bottom right): the data are non-IID in label distribution and, more
+importantly, in writer style.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p1_data.png}
+\caption{Class distribution of the whole training set (top), of 5 clients (middle), client sizes, number of
+distinct classes per client and the digit / upper / lower mix of every client (bottom).}
+\label{fig:data}
+\end{figure}
+
+\subsection{FedAvg}
+Each round $t$ the server samples $m=\max(1,\operatorname{round}(CK))$ distinct clients uniformly at random
+($K=100$), sends them $w_t$, every selected client $k$ runs \emph{ClientUpdate}: $E$ epochs of minibatch SGD
+(batch $B$, learning rate $\eta$, a fresh shuffle every epoch, the last smaller batch kept) on its own 80\%
+training split, and returns $w_t^k$ and its training-set size $n_k$. The server sets
+\[ w_{t+1} = \sum_{k\in S_t} \frac{n_k}{\sum_{j\in S_t} n_j}\, w_t^k , \]
+accumulated in float64. The \emph{aggregated} training (validation) loss and accuracy of the global model are
+computed on the union of all clients' training (validation) splits, which equals the $n_k$-weighted average of
+the per-client metrics. The test file is only read by \texttt{experiments/evaluate.py} after training. Each
+client is an object holding only its own arrays; in the Ray version an actor receives only the object reference of
+its own client's data. All randomness is seeded: client sampling by \texttt{(seed, 1)}, local shuffling by
+\texttt{(seed, round, client)}, Laplace noise by \texttt{(seed, client)}.
+
+% ================================================================ part 1.1
+\section{Part 1.1 -- FedAvg}\label{sec:p1}
+
+\subsection{Training curves with $C=10\%$ (questions 2--3)}
+\Cref{fig:curves} shows the aggregated training and validation loss and accuracy with $C=0.1$ (10 clients per
+round), $E=5$, $B=20$, $\eta=0.3$. The learning rate was chosen from $\{0.01,0.03,0.1,0.3\}$ on the validation
+accuracy after 300 rounds (best: 0.3 for $E=1$ and $E=5$). The model reaches 75\% validation accuracy after 65
+rounds and \PoneVal{} after 500 rounds; the training accuracy keeps rising (\PoneTrain{}) while the validation loss
+flattens, i.e.\ the model starts to fit writer-specific details, but the validation accuracy does not decrease in
+500 rounds.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p1_curves.png}
+\caption{Aggregated training and validation loss / accuracy versus communication rounds, $C=0.1$, $E=5$, $B=20$,
+$\eta=0.3$; mean $\pm$ std over 3 seeds. Dashed: best validation accuracy of the same MLP trained centrally.}
+\label{fig:curves}
+\end{figure}
+
+\subsection{Effect of $C$ and $E$ (question 4)}
+\Cref{fig:grid} compares $C\in\{1,2,5,10\}\%$ ($m=1,2,5,10$ clients) and $E\in\{1,5,10,20\}$, 3 seeds each,
+500 rounds, $B=20$, $\eta=0.3$.
+\begin{itemize}
+\item \textbf{More clients per round is better and smoother.} With $m=1$ every round moves the model towards one
+writer, the curves oscillate and the final validation accuracy is 74--76\%; with $m=10$ it is 80--81\% and the
+seed-to-seed std drops to 0.1--0.4 points. The averaged update is an estimate of the full-participation update
+whose variance falls like $1/m$.
+\item \textbf{More local epochs speeds up the start but not the end.} The number of rounds to reach 75\% falls
+from 152 ($E=1$) to 55 ($E=20$) at $C=0.1$, but the final validation accuracy is flat or slightly lower for
+$E\ge10$ (0.810 at $E=5$ vs 0.802 at $E=20$), while the training accuracy is the same: each client moves further
+towards the optimum of its own 250 images (client drift, quantified in T2 and T10), so the extra local work is
+partly wasted. $E=1$ is the slowest per round but has the smallest variance.
+\item The effects interact: with $m=1$ a large $E$ is harmful (0.742 at $E=20$) because nothing averages the drift
+away; with $m=10$ it is almost harmless.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p1_grid.png}
+\caption{Top: validation accuracy for different $E$ (left) and $C$ (middle), training accuracy for different $E$
+(right). Bottom: final validation accuracy, final training accuracy (mean of the last 10 evaluations, 3 seeds) and
+rounds until 75\% validation accuracy for every $(C,E)$.}
+\label{fig:grid}
+\end{figure}
+
+\subsection{Chosen hyperparameters and test accuracy (question 5)}
+Selected on the validation accuracy (mean over seeds of the last 10 evaluations): $C=0.1$, $E=5$, $B=20$,
+$\eta=0.3$, 500 rounds (0.8096; $E=1$ is within one std but needs more than twice as many rounds). The
+held-out test accuracy of the final global models is
+\textbf{\PoneTestS{}} (seeds 0, 1, 2; mean \PoneTest{}). The same MLP trained centrally on the pooled training
+splits with the epoch chosen on the pooled validation set reaches \CenTest{} test accuracy (\cref{sec:p1-tests},
+T9): for this model, federating the data costs nothing measurable.
+
+\input{p1_edge.tex}
+\input{p1_tests.tex}
+
+% ================================================================ part 1.2
+\input{p1_ray.tex}
+
+% ================================================================ part 2
+\input{p2.tex}
+
+% ================================================================ future
+\input{future.tex}
+
+\end{document}

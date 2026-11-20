@@ -1,0 +1,150 @@
+{
+ "rows": [
+  {
+   "E": 1,
+   "mode": "sequential",
+   "cpus": 1,
+   "sec_per_round": 0.18986932436625162
+  },
+  {
+   "E": 1,
+   "mode": "ray",
+   "cpus": 1,
+   "sec_per_round": 5.39060107866923,
+   "train_s": 0.4523516893386841,
+   "spawn_s": 2.845443367958069,
+   "max_concurrent": 1,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 1,
+   "mode": "ray",
+   "cpus": 2,
+   "sec_per_round": 2.837431033452352,
+   "train_s": 0.47340071201324463,
+   "spawn_s": 1.5965352455774944,
+   "max_concurrent": 2,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 1,
+   "mode": "ray",
+   "cpus": 4,
+   "sec_per_round": 1.4481383959452312,
+   "train_s": 0.5173967878023783,
+   "spawn_s": 0.8833881616592407,
+   "max_concurrent": 4,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 50,
+   "mode": "sequential",
+   "cpus": 1,
+   "sec_per_round": 0.38659898440043133
+  },
+  {
+   "E": 50,
+   "mode": "ray",
+   "cpus": 1,
+   "sec_per_round": 5.810141324996948,
+   "train_s": 0.5363056063652039,
+   "spawn_s": 3.0364331801732383,
+   "max_concurrent": 1,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 50,
+   "mode": "ray",
+   "cpus": 2,
+   "sec_per_round": 3.0361410776774087,
+   "train_s": 0.5615090926488241,
+   "spawn_s": 1.6307778159777324,
+   "max_concurrent": 2,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 50,
+   "mode": "ray",
+   "cpus": 4,
+   "sec_per_round": 1.5560084184010823,
+   "train_s": 0.5928074320157369,
+   "spawn_s": 0.9012372295061747,
+   "max_concurrent": 4,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 500,
+   "mode": "sequential",
+   "cpus": 1,
+   "sec_per_round": 3.695190668106079
+  },
+  {
+   "E": 500,
+   "mode": "ray",
+   "cpus": 1,
+   "sec_per_round": 8.417481104532877,
+   "train_s": 1.1926011045773823,
+   "spawn_s": 4.051674107710521,
+   "max_concurrent": 1,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 500,
+   "mode": "ray",
+   "cpus": 2,
+   "sec_per_round": 4.60296106338501,
+   "train_s": 1.3096542755762737,
+   "spawn_s": 2.0477117896080017,
+   "max_concurrent": 2,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 500,
+   "mode": "ray",
+   "cpus": 4,
+   "sec_per_round": 2.4275523821512857,
+   "train_s": 1.389065643151601,
+   "spawn_s": 0.9101922512054443,
+   "max_concurrent": 4,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 2000,
+   "mode": "sequential",
+   "cpus": 1,
+   "sec_per_round": 14.19091804822286
+  },
+  {
+   "E": 2000,
+   "mode": "ray",
+   "cpus": 1,
+   "sec_per_round": 18.223424275716145,
+   "train_s": 3.60083544254303,
+   "spawn_s": 7.791968802611033,
+   "max_concurrent": 1,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 2000,
+   "mode": "ray",
+   "cpus": 2,
+   "sec_per_round": 9.649754762649536,
+   "train_s": 3.7189506689707437,
+   "spawn_s": 3.2748773296674094,
+   "max_concurrent": 2,
+   "identical_to_sequential": true
+  },
+  {
+   "E": 2000,
+   "mode": "ray",
+   "cpus": 4,
+   "sec_per_round": 5.160138289133708,
+   "train_s": 3.8928776184717813,
+   "spawn_s": 0.9067054788271586,
+   "max_concurrent": 4,
+   "identical_to_sequential": true
+  }
+ ],
+ "PASS": true,
+ "timeline_note": "sec_per_round includes server-side evaluation once"
+}

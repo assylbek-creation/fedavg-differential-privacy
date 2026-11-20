@@ -1,0 +1,17 @@
+\begin{tabular}{rlrrrrrr}
+\toprule
+$b$ & noise & lr & train (pert.) & train (clean) & val (pert.) & test & MIA pert. \\
+\midrule
+0.1 & fixed (assignment) & 0.3 & 0.987 & 0.808 & 0.677 & 0.773$\pm$0.002 & 0.662 \\
+0.1 & fresh every epoch & 0.3 & 0.840 & 0.883 & 0.783 & 0.814$\pm$0.004 & 0.531 \\
+0.1 & fixed, clipped to [0,1] & 0.3 & 0.962 & 0.809 & 0.736 & 0.760$\pm$0.003 & 0.607 \\
+\midrule
+0.5 & fixed (assignment) & 0.003 & 0.454 & 0.533 & 0.258 & 0.536$\pm$0.002 & 0.642 \\
+0.5 & fresh every epoch & 0.1 & 0.394 & 0.690 & 0.390 & 0.680$\pm$0.010 & 0.501 \\
+0.5 & fixed, clipped to [0,1] & 0.003 & 0.387 & 0.311 & 0.321 & 0.306$\pm$0.024 & 0.541 \\
+\midrule
+1 & fixed (assignment) & 0.003 & 0.521 & 0.381 & 0.094 & 0.387$\pm$0.002 & 0.841 \\
+1 & fresh every epoch & 0.03 & 0.166 & 0.501 & 0.166 & 0.510$\pm$0.009 & 0.500 \\
+1 & fixed, clipped to [0,1] & 0.003 & 0.248 & 0.276 & 0.158 & 0.277$\pm$0.034 & 0.578 \\
+\bottomrule
+\end{tabular}

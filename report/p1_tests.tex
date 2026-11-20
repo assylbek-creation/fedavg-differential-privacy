@@ -1,0 +1,100 @@
+\subsection{Validation tests}\label{sec:p1-tests}
+
+The tests compare the implementation with predictions that can be derived independently: an exact mathematical
+identity (T1, T3), a qualitative theory (T2, T9, T10), a statistical property (T5) or a null experiment (T6).
+Commands: \texttt{python tests/check\_fedavg.py [t1 \dots{} t8]}, \texttt{python experiments/drift\_viz.py}.
+
+\begin{longtable}{L{0.7cm}L{4.4cm}L{4.1cm}L{4.4cm}l}
+\caption{Validation tests for FedAvg (Part 1.1).}\label{tab:tests-p1}\\
+\toprule
+id & experiment & prediction & measured & \\
+\midrule
+\endfirsthead
+\toprule
+id & experiment & prediction & measured & \\
+\midrule
+\endhead
+T1 & FedSGD equivalence: all 100 clients, $E=1$, full-batch local GD, 30 rounds, against an independently written
+centralised GD on the pooled data &
+$\sum_k \frac{n_k}{n}\nabla F_k = \nabla F$, so the two must agree up to float32 round-off; the uniform-average
+mutant must not &
+max $|\Delta w|$ = \TOneN{} (FedAvg) vs \TOneU{} (uniform mutant); per-round error $\le 4\cdot10^{-7}$ &
+\pass \\
+T2 & same, but $E$ local GD steps per round vs $E$ centralised steps, writer split vs IID redeal of the same data &
+deviation $=0$ at $E=1$, growing with $E$ (client drift), smaller for IID &
+relative deviation 0.012, 0.053, 0.128, 0.183 for $E=2,5,10,20$ (non-IID) vs 0.005, 0.023, 0.059, 0.096 (IID) &
+\pass \\
+T3 & one client ($K=1$), 5 rounds $\times$ 2 epochs, $B=16$, $n=225$ vs a separately written SGD loop &
+FedAvg with one client is plain SGD & bit-identical (max $|\Delta w|=0$) & \pass \\
+T4 & two runs with seed 0, one with seed 1 & bit-identical vs different & identical; other seed differs by 0.61 & \pass \\
+T5 & 3000 rounds of client sampling, $m=10$ & distinct clients, each selected $\sim$Binomial(3000, 0.1) &
+counts 267--351 (expected 300), $\chi^2$ $p=0.69$ & \pass \\
+T6 & labels permuted inside each client's training split (300 rounds, $E=20$) &
+no information $\Rightarrow$ validation accuracy at or below the majority rate (6.1\%) &
+max val acc 5.7\%, final 2.7\%; train acc on the shuffled labels 11.3\% (memorisation) & \pass \\
+T7 & split disjointness, duplicates & --- & 0 shared indices; 28 duplicate images inside clients, 18 test images
+equal to training images (all same label); test acc without them \PoneTestNoDup{} & info \\
+T8 & first 10 rounds traced (\cref{tab:first10}) & initial loss $\ln 62 = 4.127$; every local loss decreases;
+aggregate = weighted mean; global step shorter than the client steps &
+initial loss 4.140; all 100 local updates decrease the local loss; aggregation error $<10^{-6}$ & \pass \\
+T9 & (a) same data dealt IID, $E=1,5,20$; (b) centralised SGD on the pooled data &
+(a) IID $\ge$ non-IID; (b) upper bound for FedAvg & (a) \TNineIID{}; (b) test \CenTest{} vs FedAvg \PoneTest{} & \pass \\
+T10 & client drift in weight space (\cref{fig:drift}) & coherence of client updates falls with $E$; higher for IID &
+falls with $E$ (0.51 $\to$ 0.39); \emph{not} higher for IID (0.40) & \partl \\
+\bottomrule
+\end{longtable}
+
+\begin{table}[H]
+\centering\small
+\caption{T8: the first 10 rounds of $C=0.1$, $E=5$ (selected clients abbreviated). $\bar L_\text{before/after}$: mean
+local training loss of the selected clients before/after ClientUpdate; $\overline{\|\Delta w_k\|}$: mean norm of a
+client update; $\|\Delta w\|$: norm of the global step; $L_\text{train}$: aggregated training loss of $w_{t+1}$.}
+\label{tab:first10}
+\inputtable{tab_first10.tex}
+\end{table}
+
+\paragraph{Reading the tests.}
+T1 is the strongest single check: it pins down the aggregation weights, the averaging, the local gradient and the
+data split simultaneously, because any error in one of them breaks an exact identity. The error stays at the
+float32 level ($\approx 7\cdot10^{-7}$ after 30 rounds), while weighting the clients uniformly already gives
+$4\cdot10^{-3}$. T2 then shows what FedAvg gives up when $E>1$: the result is no longer the centralised
+trajectory, and the gap grows with $E$. Dealing the same images IID halves the gap, so writer heterogeneity is
+responsible for about half of it and the rest is the finite local sample. T9 shows the same on the full training
+runs: the IID redeal reaches 1.2--1.8 points higher validation accuracy for every $E$ (3 seeds, std
+$\le$0.5 points). T6 is a null test of the whole pipeline: with labels that carry no information the validation
+accuracy never exceeds the majority-class rate, so there is no leakage from validation data into training or
+into the metric; the training accuracy on the shuffled labels (11\%) shows that the network can memorise.
+T8 (\cref{tab:first10}) shows the mechanics: the global step is consistently shorter (1.0--1.8) than the client
+steps (2.0--2.5) because the clients' updates partly cancel, and the global loss decreases every round from
+$\ln 62$.
+
+\paragraph{Non-standard plot: client drift fans (T10).}
+\Cref{fig:drift} projects the global model and every client's local model of the first 25 rounds onto their first two
+principal components. Every round is a ``fan'': spokes from $w_t$ to the clients' $w_t^k$ and the server step
+(red) to their weighted centre. With $E=1$ the fans are narrow and the server step is almost as long as the spokes.
+With $E=20$ the spokes are about 4 times longer (mean spread 5.6 vs 1.4) and point in very different directions,
+and the server step is a small fraction of them. The right panel quantifies this with the coherence
+$\rho_t = \|\sum_k p_k\Delta_k\| / \sum_k p_k\|\Delta_k\|$ (1 = all clients agree,
+$1/\sqrt{m}\approx0.32$ = orthogonal updates): it decreases with $E$ and approaches the orthogonal level after
+about 20 rounds. \textbf{My prediction that the IID redeal would be more coherent was wrong:} with $E=20$ the
+coherence and the spread are the same for IID and non-IID data. The direction disagreement at $E=20$ is
+dominated by every client overfitting its own 250 images, whatever their distribution; the effect of writer
+heterogeneity is visible in the final accuracy (T9) and in the distance to the centralised solution (T2), but not
+in the angle between the updates.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p1_client_drift_pca.png}
+\caption{T10. Client drift in weight space (PCA of all global and local models of the first 25 rounds, colour =
+round) for $E=1$, $E=20$ and $E=20$ with IID data, and the coherence $\rho_t$ of the client updates.}
+\label{fig:drift}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p1_tests.png}
+\caption{T1: error of FedAvg against centralised GD per round (float32 level) vs the uniform-average mutant.
+T2: deviation from centralised GD vs number of local steps. T6: validation accuracy with shuffled labels.
+T9: same data dealt by writer (solid) vs IID (dashed).}
+\label{fig:p1tests}
+\end{figure}

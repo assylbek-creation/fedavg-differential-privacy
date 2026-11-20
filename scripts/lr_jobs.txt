@@ -1,0 +1,8 @@
+results/lr_sweep/lr0.01_E1 --lr 0.01 --E 1
+results/lr_sweep/lr0.01_E5 --lr 0.01 --E 5
+results/lr_sweep/lr0.03_E1 --lr 0.03 --E 1
+results/lr_sweep/lr0.03_E5 --lr 0.03 --E 5
+results/lr_sweep/lr0.1_E1 --lr 0.1 --E 1
+results/lr_sweep/lr0.1_E5 --lr 0.1 --E 5
+results/lr_sweep/lr0.3_E1 --lr 0.3 --E 1
+results/lr_sweep/lr0.3_E5 --lr 0.3 --E 5

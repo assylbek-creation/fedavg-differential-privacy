@@ -1,0 +1,119 @@
+\section{Part 1.2 -- Parallel clients with Ray}\label{sec:ray}
+
+\subsection{Design}
+\texttt{fl/ray\_exec.py} plugs into the same server loop as the sequential executor; only Ray Core is used
+(\texttt{ray.remote}, \texttt{ray.put}, \texttt{ray.get}, \texttt{ray.wait}, \texttt{ray.kill}).
+\begin{itemize}
+\item At start-up every client's data is placed in the object store once (\texttt{ray.put}); an actor is handed
+only the reference to \emph{its own} client's data.
+\item In every round 4 clients are sampled. For each one a \texttt{ClientActor} is created with
+\texttt{num\_cpus=1} (and \texttt{num\_gpus=1} only if requested and available; the runs here use CPUs). The actor
+constructs a \texttt{Client} (the same class as the sequential simulator), sets
+\texttt{torch.set\_num\_threads(1)} so that it really uses one core, and runs \texttt{local\_update}. The global
+weights are broadcast with a single \texttt{ray.put} per round instead of being serialised once per actor.
+\item At most $\min(\#\text{CPUs}, m)$ actors are alive at a time; as soon as an update is collected
+(\texttt{ray.wait}) its actor is killed and the next client's actor is started. After the round no actor is
+alive, so the memory overhead of an actor exists only while it trains.
+\item Results are re-ordered to the sampling order before aggregation, so the float summation is the same as in
+the sequential reference (this is what makes R1 bit-exact).
+\end{itemize}
+
+\subsection{Results}
+The production run used a Quest node with 5 CPUs reserved for Ray (4 actors + driver), $m=4$, $E=5$, $B=20$,
+$\eta=0.3$, 500 rounds. \Cref{fig:ray} shows the curves. Final training / validation accuracy \RayTrain{} /
+\RayVal{}, \textbf{test accuracy \RayTest{}}, slightly below $C=0.1$ (\PoneTest{}) and equal to the sequential run
+with the comparable $C=0.05$ (0.797), as expected from \cref{fig:grid} (fewer clients per round $\Rightarrow$
+slightly lower plateau, more variance). A round took 6.2\,s on average: 3.8\,s to start the actor process and
+load the client's data, 2.4\,s of local training, the rest is server-side evaluation.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p1_ray_curves.png}
+\caption{Part 1.2: aggregated training and validation loss / accuracy of FedAvg with Ray actors, 4 clients per
+round, 1 CPU per actor, $E=5$.}
+\label{fig:ray}
+\end{figure}
+
+\subsection{Edge cases}
+\begin{longtable}{L{3.3cm}L{6.1cm}L{5.4cm}}
+\toprule
+edge case & handling & check \\
+\midrule
+\endhead
+Fewer CPUs than selected clients & actors are started in waves of at most \#CPUs. The first version created all 4
+actors at once; an actor holds its CPU for its whole lifetime, so with 1 CPU the other 3 actors waited forever
+and the job was killed by the 3\,h Slurm limit. & R3: with 1, 2, 4 CPUs the result is bit-identical and at most
+1, 2, 4 actors train at the same time \\
+Actor / worker process dies (OOM, node failure) & the client is retried once on a fresh actor; if it fails again it
+is dropped for this round and the server averages the survivors with renormalised weights & R4 (fault injection) \\
+Application error inside an actor (e.g.\ divergence) & \emph{not} retried: only \texttt{RayActorError} counts as a
+failure; a \texttt{RayTaskError} is re-raised. The first version caught both, which would have silently dropped
+diverging clients. & code review after the Part 2 divergence; R4 \\
+Ray sees all cores of a Slurm node & \texttt{ray.init(num\_cpus=} \texttt{len(os.sched\_getaffinity(0)))} & R2: 8 CPUs
+detected inside an 8-CPU allocation on a 52-core node \\
+Thread over-subscription (4 actors $\times$ all cores) & \texttt{torch.set\_num\_threads(1)} in every actor & concurrency measured in R2/R3 \\
+GPU requested but not present & \texttt{num\_gpus=1} only if \texttt{ray.cluster\_resources()} has a GPU & --- \\
+Memory overhead of actors & actors exist only for their client's update & R2: 0 live actors after every round \\
+\bottomrule
+\end{longtable}
+
+\subsection{Validation tests}
+Commands: \texttt{python tests/check\_ray.py [r1 r3 r4]} (R1 also produces R2), \texttt{sbatch slurm/ray.sh}.
+
+\begin{longtable}{L{0.7cm}L{4.4cm}L{4.1cm}L{4.4cm}l}
+\caption{Validation tests for the Ray executor (Part 1.2).}\label{tab:tests-ray}\\
+\toprule
+id & experiment & prediction & measured & \\
+\midrule
+\endfirsthead
+\toprule
+id & experiment & prediction & measured & \\
+\midrule
+\endhead
+R1 & 20 rounds, $m=4$, $E=5$: Ray vs the sequential executor, same seed & parallel execution must not change the
+mathematics & bit-identical global weights (max $|\Delta w| = 0$) & \pass \\
+R2 & actor bookkeeping during R1 (GCS actor table, worker PIDs, train intervals) & 0 live actors after each round;
+4 new processes per round; $\le 4$ concurrent & 0 live actors after all 20 rounds; 80 distinct PIDs in 20 rounds;
+max 4 concurrent & \pass \\
+R3 & 1, 2, 4 CPUs for 4 actors, $E\in\{1,50,500,2000\}$, vs sequential (\cref{tab:r3}) &
+results identical for every CPU count; wall clock $\approx$ (spawn + train) $\times\lceil 4/\text{CPUs}\rceil$ &
+identical in all 12 configurations; concurrency = CPUs; time per round scales as predicted & \pass \\
+R4 & a worker is killed (\texttt{os.\_exit}) once / twice in round 3 & once: retry, result identical to a
+failure-free run; twice: client dropped, result identical to a sequential run without that client &
+both bit-identical; 1 and 2 failures logged; 0 live actors afterwards & \pass \\
+\bottomrule
+\end{longtable}
+
+\begin{table}[H]
+\centering\small
+\caption{R3: seconds per round (4 clients, including one server-side evaluation) for the sequential executor and
+Ray with 1, 2, 4 CPUs; for 4 CPUs the mean time from the start of the round to the start of an actor's training
+(``spawn'': process start + data transfer) and its training time (including first-call warm-up). ``identical'':
+global weights bit-identical to the sequential run for 1, 2 and 4 CPUs. Apple M4 Pro, otherwise idle.}
+\label{tab:r3}
+\inputtable{tab_r3.tex}
+\end{table}
+
+\paragraph{What R3 shows.} The time per round with Ray halves with every doubling of the CPUs (5.4\,s
+$\to$ 2.8\,s $\to$ 1.4\,s at $E=1$): the 4 actors really run in parallel. But each actor costs about 1\,s
+to start a Python process, import PyTorch and receive its data, plus about 0.45\,s of first-call warm-up, while one
+client's local update with $E=5$ takes a few milliseconds in a warm process. For this small network a fresh actor
+per client and round is therefore 4--8 times slower than the sequential loop for $E\le 50$. Parallelism pays off
+once the local work exceeds the start-up cost: at $E=500$ Ray with 4 CPUs needs 2.4\,s per round against 3.7\,s
+sequentially, at $E=2000$ 5.2\,s against 14.2\,s (2.75$\times$, close to the ideal 4$\times$ minus the start-up). The
+assignment's rule of creating actors only for the selected clients minimises memory but maximises start-up
+cost; with many rounds, a pool of long-lived stateless actors that receive the client data per call would keep
+the memory bound and remove the start-up cost (\cref{sec:future}).
+
+\paragraph{Non-standard plot: actor timeline.}
+\Cref{fig:gantt} is a Gantt chart of the actors of the first 6 rounds of the production run: gray is process
+start-up and data loading, colour is local training (label = client id), black is the moment the result is
+collected and the actor killed. The gaps between rounds are the server's aggregation and evaluation. The chart
+makes the cost structure of R3 directly visible: more than half of every round is actor start-up.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{p1_ray_gantt.png}
+\caption{Lifecycles of the Ray actors in the first 6 rounds (Quest node, 1 CPU per actor).}
+\label{fig:gantt}
+\end{figure}

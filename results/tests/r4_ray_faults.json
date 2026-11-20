@@ -1,0 +1,33 @@
+{
+ "victim": 24,
+ "round3_clients": [
+  3,
+  24,
+  0,
+  72
+ ],
+ "retry_failures": [
+  {
+   "round": 3,
+   "cid": 24,
+   "error": "ActorDiedError"
+  }
+ ],
+ "retry_identical_to_clean": true,
+ "drop_failures": [
+  {
+   "round": 3,
+   "cid": 24,
+   "error": "ActorDiedError"
+  },
+  {
+   "round": 3,
+   "cid": 24,
+   "error": "ActorDiedError"
+  }
+ ],
+ "drop_identical_to_reference": true,
+ "drop_vs_clean_max_diff": 0.03534255176782608,
+ "alive_after": 0,
+ "PASS": true
+}

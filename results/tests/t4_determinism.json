@@ -1,0 +1,7 @@
+{
+ "same_seed_identical": true,
+ "other_seed_max_diff": 0.6138120293617249,
+ "val_acc_seed0": 0.46635220125786164,
+ "val_acc_seed1": 0.47154088050314463,
+ "PASS": true
+}

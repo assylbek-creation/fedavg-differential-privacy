@@ -1,0 +1,47 @@
+\section{Given 3 more months: further validation and experiments}\label{sec:future}
+
+\paragraph{FedAvg correctness and tuning.}
+\begin{itemize}
+\item \textbf{Convergence-rate test against theory.} For a convex surrogate (multinomial logistic regression on the
+same data) FedAvg has known rates in the number of rounds, $E$, $m$ and the heterogeneity
+$\zeta^2 = \tfrac1K\sum_k\|\nabla F_k(w^*)\|^2$. Computing $w^*$ exactly and checking the measured suboptimality
+against the predicted $O(1/T)$ term and the $E$-dependent drift floor would turn T2 from a qualitative into a
+quantitative test.
+\item \textbf{Controlled heterogeneity.} Interpolate between the writer split and the IID redeal (mix a fraction
+$\alpha$ of each client's data with random other clients; or Dirichlet label skew), and measure accuracy, T2
+deviation and coherence as functions of $\alpha$. T10 showed that the update angle does not see writer
+heterogeneity; a sweep would locate where it starts to matter.
+\item \textbf{Proper hyperparameter search with confidence intervals}: 10+ seeds, learning-rate decay and the
+number of rounds as hyperparameters, local momentum, server-side optimisers (FedAvgM, FedAdam) and drift
+corrections (FedProx, SCAFFOLD), with paired comparisons on the same client-sampling sequence.
+\item \textbf{Fairness across clients}: the distribution of per-client validation accuracy (worst 10\% of writers),
+since the aggregated accuracy can hide clients the global model serves badly.
+\item \textbf{Partial participation and stragglers}: clients that drop out depending on their size or speed bias
+the average; simulate availability correlated with data and check the bias of the aggregate.
+\end{itemize}
+
+\paragraph{Ray.}
+\begin{itemize}
+\item A pool of long-lived stateless actors (one per CPU) that receive the client data reference per call, compared
+with per-round actors on time, peak memory and fault behaviour; multi-node runs on Quest with the object store
+spilling to disk; GPU actors with fractional GPUs (\texttt{num\_gpus=0.25}) for larger models.
+\item Fault injection at random times (during data transfer, during aggregation, driver failure) and checkpoint /
+restart of the server state, verified with the same bit-identity criterion as R4.
+\end{itemize}
+
+\paragraph{Differential privacy.}
+\begin{itemize}
+\item \textbf{Formal accounting and DP-SGD.} Input perturbation with useful utility only reaches per-image
+$\varepsilon$ in the thousands. The natural comparison is client-level DP-FedAvg (clip each client update, add
+Gaussian noise at the server, account with the moments accountant) or local DP-SGD, at equal $\varepsilon$, which
+would show how much utility a mechanism that adds noise to \emph{gradients} instead of \emph{inputs} keeps.
+\item \textbf{Stronger attacks.} Calibrated membership inference (shadow models, LiRA), attribute and
+reconstruction attacks (denoising the released images with a model trained on public EMNIST, i.e.\ what an attacker
+learns from $X'$ itself), and gradient-inversion attacks on the client updates, which input noise does not protect.
+\item \textbf{Smarter perturbation}: noise in a lower-dimensional representation (e.g.\ on downsampled images or
+PCA coefficients) has a much smaller sensitivity for the same visual distortion; and denoising as
+post-processing on the client before training.
+\item \textbf{Empirical $\varepsilon$ lower bounds}: run the distinguishing game between two neighbouring images many
+times and estimate the realised privacy loss, checking it is below the theoretical $\varepsilon$ (an
+implementation test of the mechanism itself).
+\end{itemize}

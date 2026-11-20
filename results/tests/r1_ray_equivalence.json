@@ -1,0 +1,7 @@
+{
+ "max_abs_diff": 0.0,
+ "bit_identical": true,
+ "val_acc_seq": 0.6327044025157232,
+ "val_acc_ray": 0.6327044025157232,
+ "PASS": true
+}
